@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { href: "/matchs", label: "Matchs" },
   { href: "/resultats", label: "Résultats" },
   { href: "/classements", label: "Classements" },
+  { href: "/statistiques", label: "Stats" },
   { href: "/partenaires", label: "Partenaires" },
   { href: "/galerie", label: "Galerie" },
 ];
@@ -253,6 +254,12 @@ export default function Header() {
             className="rounded-full px-3 py-1.5 transition-colors hover:bg-club-gold hover:text-black"
           >
             Classements
+          </Link>
+          <Link
+            href="/statistiques"
+            className="rounded-full px-3 py-1.5 transition-colors hover:bg-club-gold hover:text-black"
+          >
+            Stats
           </Link>
           <Link
             href="/partenaires"

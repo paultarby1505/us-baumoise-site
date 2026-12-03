@@ -5,9 +5,15 @@
 import {
   capitaliser,
   type EvenementFfr,
+  type JoueurFeuilleFfr,
   lireCalendrier,
   lireClassement,
+  lireClubsDuJoueur,
+  lireComposition,
   lireFeuilleDeMatch,
+  lireSaisonEnCours,
+  apiDisponible,
+  ErreurApi,
   type LigneClassementFfr,
   lirePage,
   normaliser,
@@ -40,6 +46,7 @@ type MatchLocal = {
   adversaire_logos: string[] | null;
   ffr_match_id: number | null;
   ffr_maj: string | null;
+  ffr_feuille_lue: boolean | null;
   reporte: boolean | null;
 };
 
@@ -56,6 +63,7 @@ export type Bilan = {
   matchsMisAJour: number;
   matchsCrees: number;
   feuilles: number;
+  compositions: number;
   erreurs: string[];
 };
 
@@ -86,6 +94,12 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function estNous(nom: string, source: SourceFfr): boolean {
   return normaliser(nom) === normaliser(source.equipe_ffr);
 }
+
+const COLONNES_MATCH =
+  "id, categorie, adversaire, adversaire2, domicile, date_match, score_us, score_adverse, adversaire_logos, reporte, ffr_match_id, ffr_maj, ffr_feuille_lue";
+
+// Identifiant de notre club à la FFR.
+export const CLUB_FFR = "u-s-baumoise";
 
 // --- Joueurs ------------------------------------------------------------------
 
@@ -121,6 +135,8 @@ function versLigneEvenement(
     type: e.type,
     minute: e.minute != null && e.minute >= 0 && e.minute <= 120 ? e.minute : null,
     joueur_id: joueur?.id ?? null,
+    ffr_personne_id: e.joueur?.id ?? null,
+    ffr_personne_sortant_id: e.joueurSortant?.id ?? null,
     // Sans lien avec l'effectif, le site affichera « (OB) » après ce nom.
     joueur_nom: joueur ? `${joueur.prenom} ${joueur.nom}` : e.joueur ? nomPersonne(e.joueur) : null,
     joueur_sortant_id: sortant?.id ?? null,
@@ -266,6 +282,7 @@ export async function synchroniserCategorie(
     matchsMisAJour: 0,
     matchsCrees: 0,
     feuilles: 0,
+    compositions: 0,
     erreurs: [],
   };
   const base = urlDeBase(source.url);
@@ -312,7 +329,7 @@ export async function synchroniserCategorie(
     supabase
       .from("matchs")
       .select(
-        "id, categorie, adversaire, adversaire2, domicile, date_match, score_us, score_adverse, adversaire_logos, reporte, ffr_match_id, ffr_maj"
+        COLONNES_MATCH
       )
       .eq("categorie", source.categorie),
     supabase.from("joueurs").select("id, prenom, nom, categorie"),
@@ -359,7 +376,7 @@ export async function synchroniserCategorie(
             reporte: r.reporte && !resultat,
           })
           .select(
-            "id, categorie, adversaire, adversaire2, domicile, date_match, score_us, score_adverse, adversaire_logos, reporte, ffr_match_id, ffr_maj"
+            COLONNES_MATCH
           )
           .single();
         if (error) throw error;
@@ -391,11 +408,13 @@ export async function synchroniserCategorie(
       }
 
       // Détail du match : seulement les matchs terminés récents ou jamais lus.
+      // Un match déjà lu avant l'arrivée des statistiques est relu une fois
+      // pour sa composition.
       if (!r.termine) continue;
-      if (local.ffr_maj && Date.parse(r.date) < detailsDepuis) continue;
+      if (local.ffr_maj && local.ffr_feuille_lue && Date.parse(r.date) < detailsDepuis) continue;
       await pause(400);
       const feuille = lireFeuilleDeMatch(await lirePage(r.url), r.id);
-      if (feuille.majFfr && feuille.majFfr === local.ffr_maj) continue;
+      if (feuille.majFfr && feuille.majFfr === local.ffr_maj && local.ffr_feuille_lue) continue;
       const nosEvenements = feuille.evenements.filter((e) => e.equipeId === notreEquipeId);
       if (nosEvenements.length > 0) {
         await supabase.from("match_evenements").delete().eq("match_id", local.id);
@@ -407,8 +426,32 @@ export async function synchroniserCategorie(
         if (error) throw error;
         bilan.feuilles++;
       }
-      await supabase.from("matchs").update({ ffr_maj: feuille.majFfr }).eq("id", local.id);
+
+      // Feuille de match de notre équipe : titulaires, remplaçants, et qui
+      // est entré en jeu, pour les statistiques de chaque licencié.
+      // Si Mon Club House demande de ralentir, la composition sera lue au
+      // prochain passage (le match reste « à relire »).
+      let compositionLue = false;
+      if (apiDisponible()) {
+        try {
+          const compo = await lireComposition(r.id);
+          const nosJoueurs = domicile ? compo.locale : compo.visiteuse;
+          if (nosJoueurs.length > 0) {
+            await enregistrerFeuille(supabase, local.id, nosJoueurs, nosEvenements, joueurs, source.categorie);
+            bilan.compositions++;
+          }
+          compositionLue = true;
+        } catch (e) {
+          if (!(e instanceof ErreurApi && [403, 429].includes(e.status))) throw e;
+        }
+      }
+
+      await supabase
+        .from("matchs")
+        .update({ ffr_maj: feuille.majFfr, ffr_feuille_lue: compositionLue })
+        .eq("id", local.id);
       local.ffr_maj = feuille.majFfr;
+      local.ffr_feuille_lue = compositionLue;
     } catch (e) {
       bilan.erreurs.push(
         `Match du ${jourParis(r.date)} contre ${adversaire} : ${e instanceof Error ? e.message : String(e)}`
@@ -418,4 +461,122 @@ export async function synchroniserCategorie(
 
   await synchroClassement();
   return bilan;
+}
+
+// --- Feuille de match & licenciés --------------------------------------------
+
+async function enregistrerFeuille(
+  supabase: Supabase,
+  matchId: string,
+  nosJoueurs: JoueurFeuilleFfr[],
+  nosEvenements: EvenementFfr[],
+  joueurs: Joueur[],
+  categorie: string
+) {
+  // Remplaçants entrés en jeu (le joueur qui ENTRE d'un remplacement).
+  const entres = new Set<number>();
+  for (const e of nosEvenements) {
+    if (e.type === "remplacement" && e.joueur?.id) entres.add(e.joueur.id);
+  }
+  const lignes = nosJoueurs.map((j) => ({
+    match_id: matchId,
+    ffr_personne_id: j.personne.id,
+    prenom: capitaliser(j.personne.prenom),
+    nom: capitaliser(j.personne.nom),
+    numero: j.numero,
+    titulaire: j.titulaire,
+    capitaine: j.capitaine,
+    a_joue: j.titulaire || entres.has(j.personne.id),
+  }));
+  const { error: eSuppr } = await supabase.from("match_feuille").delete().eq("match_id", matchId);
+  if (eSuppr) throw eSuppr;
+  const { error } = await supabase.from("match_feuille").insert(lignes);
+  if (error) throw error;
+
+  // Fiche de chaque personne : créée la première fois qu'on la voit, et
+  // reliée au joueur de l'effectif du site qui porte le même nom.
+  const ids = nosJoueurs.map((j) => j.personne.id);
+  const { data } = await supabase
+    .from("licencies_ffr")
+    .select("ffr_personne_id, joueur_id")
+    .in("ffr_personne_id", ids);
+  const connus = new Map<number, string | null>(
+    ((data ?? []) as { ffr_personne_id: number; joueur_id: string | null }[]).map((l) => [
+      Number(l.ffr_personne_id),
+      l.joueur_id,
+    ])
+  );
+  const nouveaux = [];
+  for (const j of nosJoueurs) {
+    const joueur = trouverJoueur(j.personne, joueurs, categorie);
+    if (!connus.has(j.personne.id)) {
+      nouveaux.push({
+        ffr_personne_id: j.personne.id,
+        prenom: capitaliser(j.personne.prenom),
+        nom: capitaliser(j.personne.nom),
+        joueur_id: joueur?.id ?? null,
+      });
+    } else if (!connus.get(j.personne.id) && joueur) {
+      await supabase
+        .from("licencies_ffr")
+        .update({ joueur_id: joueur.id })
+        .eq("ffr_personne_id", j.personne.id);
+    }
+  }
+  if (nouveaux.length > 0) {
+    const { error: e } = await supabase.from("licencies_ffr").insert(nouveaux);
+    if (e) throw e;
+  }
+}
+
+// Club de la saison en cours de chaque personne vue sur nos feuilles, lu
+// sur sa fiche Mon Club House (une seule fois par saison et par personne).
+// Limité à chaque passage pour ne pas allonger la synchro : le reste est
+// fait aux passages suivants.
+export async function verifierClubsLicencies(
+  supabase: Supabase,
+  maximum = 30
+): Promise<{ verifies: number; erreurs: string[] }> {
+  const erreurs: string[] = [];
+  if (!apiDisponible()) return { verifies: 0, erreurs };
+  let saison: number | null = null;
+  try {
+    saison = await lireSaisonEnCours();
+  } catch (e) {
+    return { verifies: 0, erreurs: [`Saison : ${e instanceof Error ? e.message : String(e)}`] };
+  }
+  if (saison == null) return { verifies: 0, erreurs: ["Saison en cours introuvable"] };
+
+  const { data, error } = await supabase
+    .from("licencies_ffr")
+    .select("ffr_personne_id")
+    .or(`saison_id.is.null,saison_id.neq.${saison}`)
+    .limit(maximum);
+  if (error) return { verifies: 0, erreurs: [`Licenciés : ${error.message}`] };
+
+  let verifies = 0;
+  for (const l of (data ?? []) as { ffr_personne_id: number }[]) {
+    if (!apiDisponible()) break;
+    try {
+      const clubs = await lireClubsDuJoueur(Number(l.ffr_personne_id), saison);
+      const { error: e } = await supabase
+        .from("licencies_ffr")
+        .update({
+          // Licencié chez nous en priorité s'il a deux licences dans la saison.
+          club: clubs?.includes(CLUB_FFR) ? CLUB_FFR : (clubs?.[0] ?? null),
+          saison_id: saison,
+          verifie_le: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("ffr_personne_id", l.ffr_personne_id);
+      if (e) throw e;
+      verifies++;
+    } catch (e) {
+      // Mon Club House demande de ralentir : la suite au prochain passage.
+      if (e instanceof ErreurApi && [403, 429].includes(e.status)) break;
+      erreurs.push(`Fiche ${l.ffr_personne_id} : ${e instanceof Error ? e.message : String(e)}`);
+      if (erreurs.length >= 5) break;
+    }
+  }
+  return { verifies, erreurs };
 }

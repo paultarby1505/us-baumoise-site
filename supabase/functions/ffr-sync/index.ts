@@ -3,7 +3,13 @@
 // feuilles de match à partir de Mon Club House (FFR).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { synchroniserCategorie, type SourceFfr } from "../_shared/synchro.ts";
+import { synchroniserCategorie, type SourceFfr, verifierClubsLicencies } from "../_shared/synchro.ts";
+import { reinitialiserApi } from "../_shared/monclubhouse.ts";
+
+// Appels à l'API de Mon Club House par synchronisation (compositions des
+// matchs, puis fiches des joueurs) : au-delà d'une petite dizaine, la FFR
+// refuse un moment. Le reste est lu aux synchros suivantes.
+const APPELS_API_PAR_SYNCHRO = 8;
 
 const DELAI_MINIMUM_MINUTES = 10;
 
@@ -60,6 +66,7 @@ Deno.serve(async (req) => {
     if (recente) return json({ ignore: "Synchronisation déjà faite il y a moins de 10 minutes." });
   }
 
+  reinitialiserApi(APPELS_API_PAR_SYNCHRO);
   const bilans = [];
   for (const source of sources) {
     const bilan = await synchroniserCategorie(supabase, source);
@@ -67,12 +74,16 @@ Deno.serve(async (req) => {
     const statut =
       bilan.erreurs.length > 0
         ? `Erreurs : ${bilan.erreurs.join(" | ")}`
-        : `OK : classement ${bilan.classement} équipes, ${bilan.matchsMisAJour} match(s) mis à jour, ${bilan.matchsCrees} créé(s), ${bilan.feuilles} feuille(s) de match.`;
+        : `OK : classement ${bilan.classement} équipes, ${bilan.matchsMisAJour} match(s) mis à jour, ${bilan.matchsCrees} créé(s), ${bilan.feuilles} feuille(s) de match, ${bilan.compositions} composition(s).`;
     await supabase
       .from("ffr_sources")
       .update({ derniere_synchro: new Date().toISOString(), dernier_statut: statut.slice(0, 2000) })
       .eq("categorie", source.categorie);
   }
 
-  return json({ bilans });
+  // Club de chaque joueur vu sur nos feuilles de match (pour les
+  // statistiques des licenciés du club).
+  const licencies = await verifierClubsLicencies(supabase);
+
+  return json({ bilans, licencies });
 });

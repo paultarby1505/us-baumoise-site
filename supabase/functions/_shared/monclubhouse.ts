@@ -220,7 +220,8 @@ export type TypeEvenement =
   | "carton_rouge"
   | "remplacement";
 
-export type PersonneFfr = { prenom: string; nom: string };
+// id : identifiant de la personne à la FFR (stable, le même d'un match à l'autre).
+export type PersonneFfr = { id: number | null; prenom: string; nom: string };
 
 export type EvenementFfr = {
   type: TypeEvenement;
@@ -235,14 +236,14 @@ type ActionBrute = {
   type: string;
   sousType: string | null;
   competitionEquipeId: number | null;
-  joueur1Id: { personneId?: { nom: string; prenom: string } | null } | null;
-  joueur2Id: { personneId?: { nom: string; prenom: string } | null } | null;
+  joueur1Id: { personneId?: { id?: number; nom: string; prenom: string } | null } | null;
+  joueur2Id: { personneId?: { id?: number; nom: string; prenom: string } | null } | null;
 };
 
 function personne(j: ActionBrute["joueur1Id"]): PersonneFfr | null {
   const p = j?.personneId;
   if (!p) return null;
-  return { prenom: p.prenom ?? "", nom: p.nom ?? "" };
+  return { id: p.id ?? null, prenom: p.prenom ?? "", nom: p.nom ?? "" };
 }
 
 function typeEvenement(a: ActionBrute): TypeEvenement | null {
@@ -341,6 +342,130 @@ export function lireFeuilleDeMatch(payload: string, matchId: number): FeuilleFfr
     majFfr: d.updatedAt,
     evenements,
   };
+}
+
+// --- Composition & licenciés (API publique de Mon Club House) ----------------
+//
+// L'onglet « Compositions » d'un match et la fiche d'un joueur sont lus par
+// le site de la FFR depuis cette API, sans connexion. Elle refuse (« 403 »)
+// les demandes trop rapprochées : on espace les appels.
+
+export const API_MONCLUBHOUSE = "https://api-web.monclubhouse.ffr.fr";
+
+export class ErreurApi extends Error {
+  constructor(public status: number, chemin: string) {
+    super(`Mon Club House a répondu ${status} pour ${chemin}`);
+  }
+}
+
+// Nombre d'appels à l'API permis pendant une synchronisation, et pause entre
+// deux appels. Après un refus (« 403 »), plus aucun appel jusqu'à la
+// prochaine synchronisation : le reste sera lu au passage suivant.
+const PAUSE_API_MS = 2000;
+let appelsRestants = 0;
+let dernierAppel = 0;
+
+export function reinitialiserApi(appels: number) {
+  appelsRestants = appels;
+}
+
+export function apiDisponible(): boolean {
+  return appelsRestants > 0;
+}
+
+async function lireApi<T>(chemin: string): Promise<T> {
+  if (appelsRestants <= 0) throw new ErreurApi(429, chemin);
+  appelsRestants--;
+  const attente = dernierAppel + PAUSE_API_MS - Date.now();
+  if (attente > 0) await new Promise((r) => setTimeout(r, attente));
+  dernierAppel = Date.now();
+  const res = await fetch(API_MONCLUBHOUSE + chemin, {
+    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+  });
+  if (res.status === 403 || res.status === 429) appelsRestants = 0;
+  if (!res.ok) throw new ErreurApi(res.status, chemin);
+  return (await res.json()) as T;
+}
+
+export type JoueurFeuilleFfr = {
+  personne: PersonneFfr & { id: number };
+  numero: number | null;
+  // La FFR ne remplit pas toujours « estRemplacant » : un numéro de 16 ou
+  // plus suffit à repérer un remplaçant.
+  titulaire: boolean;
+  capitaine: boolean;
+};
+
+export type CompositionFfr = {
+  locale: JoueurFeuilleFfr[];
+  visiteuse: JoueurFeuilleFfr[];
+};
+
+type JoueurCompoBrut = {
+  numero: number | null;
+  estRemplacant: boolean | null;
+  estCapitaine: boolean | null;
+  personneId: { id: number; prenom: string | null; nom: string | null } | null;
+};
+
+type CompositionBrute = {
+  competitionEquipeLocaleId?: { Joueurs?: JoueurCompoBrut[] | null } | null;
+  competitionEquipeVisiteuseId?: { Joueurs?: JoueurCompoBrut[] | null } | null;
+};
+
+function joueursCompo(liste: JoueurCompoBrut[] | null | undefined): JoueurFeuilleFfr[] {
+  const vus = new Set<number>();
+  const joueurs: JoueurFeuilleFfr[] = [];
+  for (const j of liste ?? []) {
+    const p = j.personneId;
+    if (!p?.id || vus.has(p.id)) continue;
+    vus.add(p.id);
+    const numero = j.numero ?? null;
+    joueurs.push({
+      personne: { id: p.id, prenom: p.prenom ?? "", nom: p.nom ?? "" },
+      numero,
+      titulaire: numero != null ? numero <= 15 : !j.estRemplacant,
+      capitaine: !!j.estCapitaine,
+    });
+  }
+  return joueurs;
+}
+
+export async function lireComposition(matchId: number): Promise<CompositionFfr> {
+  const brut = await lireApi<CompositionBrute>(`/monclub/match/${matchId}/composition`);
+  return {
+    locale: joueursCompo(brut?.competitionEquipeLocaleId?.Joueurs),
+    visiteuse: joueursCompo(brut?.competitionEquipeVisiteuseId?.Joueurs),
+  };
+}
+
+// Saison en cours à la FFR (« 2026-2027 » = 30).
+export async function lireSaisonEnCours(): Promise<number | null> {
+  const brut = await lireApi<{ data?: { id: number; enCours: boolean }[] }>("/monclub/saisons");
+  return brut.data?.find((s) => s.enCours)?.id ?? null;
+}
+
+// Club(s) du joueur pour une saison, d'après sa fiche publique. Renvoie
+// null quand la fiche n'existe pas. Attention : la FFR répond « 403 » quand
+// on enchaîne trop de demandes ; c'est une erreur temporaire.
+export async function lireClubsDuJoueur(
+  personneId: number,
+  saisonId: number
+): Promise<string[] | null> {
+  type Fiche = {
+    Qualites?: { saisonId?: { id: number } | null; structureId?: { identifiant?: string } | null }[];
+  };
+  let brut: Fiche;
+  try {
+    brut = await lireApi<Fiche>(`/monclub/person/player/${personneId}/header`);
+  } catch (e) {
+    if (e instanceof ErreurApi && e.status === 404) return null;
+    throw e;
+  }
+  const clubs = (brut.Qualites ?? [])
+    .filter((q) => q.saisonId?.id === saisonId && q.structureId?.identifiant)
+    .map((q) => q.structureId!.identifiant!);
+  return [...new Set(clubs)];
 }
 
 // La FFR enregistre l'heure locale du match (heure de Paris) avec un « Z »

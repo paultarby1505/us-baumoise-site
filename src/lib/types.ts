@@ -188,3 +188,26 @@ export type FfrSource = {
   dernier_statut: string | null;
   updated_at: string;
 };
+
+// Statistiques d'un licencié du club sur la saison, pour une catégorie,
+// calculées à partir des feuilles de match de Mon Club House (FFR).
+export type StatLicencie = {
+  ffr_personne_id: number;
+  prenom: string;
+  nom: string;
+  joueur_id: string | null;
+  photo_url: string | null;
+  categorie: string;
+  feuilles: number; // inscrit sur la feuille de match
+  titularisations: number;
+  matchs_joues: number; // titulaire ou entré en jeu
+  capitanats: number;
+  essais: number;
+  transformations: number;
+  penalites: number;
+  drops: number;
+  points: number;
+  cartons_blancs: number;
+  cartons_jaunes: number;
+  cartons_rouges: number;
+};

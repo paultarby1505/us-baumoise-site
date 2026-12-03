@@ -64,6 +64,9 @@ export default async function AdminDashboardLayout({
           <Link href="/admin/synchro-ffr" className="hover:text-club-gold-light">
             Synchro FFR
           </Link>
+          <Link href="/admin/statistiques" className="hover:text-club-gold-light">
+            Stats joueurs
+          </Link>
           <Link href="/admin/apparence" className="hover:text-club-gold-light">
             Apparence
           </Link>

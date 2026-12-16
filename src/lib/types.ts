@@ -7,6 +7,7 @@ export type Actualite = {
   image_url: string | null;
   publie_le: string;
   created_at: string;
+  instagram_id?: string | null;
 };
 
 export type Joueur = {

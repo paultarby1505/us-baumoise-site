@@ -4,12 +4,12 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { synchroniserCategorie, type SourceFfr, verifierClubsLicencies } from "../_shared/synchro.ts";
-import { reinitialiserApi } from "../_shared/monclubhouse.ts";
+import { apiViaBase, reinitialiserApi } from "../_shared/monclubhouse.ts";
 
 // Appels à l'API de Mon Club House par synchronisation (compositions des
 // matchs, puis fiches des joueurs) : au-delà d'une petite dizaine, la FFR
 // refuse un moment. Le reste est lu aux synchros suivantes.
-const APPELS_API_PAR_SYNCHRO = 8;
+const APPELS_API_PAR_SYNCHRO = 15;
 
 const DELAI_MINIMUM_MINUTES = 10;
 
@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
     if (recente) return json({ ignore: "Synchronisation déjà faite il y a moins de 10 minutes." });
   }
 
-  reinitialiserApi(APPELS_API_PAR_SYNCHRO);
+  reinitialiserApi(APPELS_API_PAR_SYNCHRO, supabase);
   const bilans = [];
   for (const source of sources) {
     const bilan = await synchroniserCategorie(supabase, source);
@@ -85,5 +85,5 @@ Deno.serve(async (req) => {
   // statistiques des licenciés du club).
   const licencies = await verifierClubsLicencies(supabase);
 
-  return json({ bilans, licencies });
+  return json({ bilans, licencies, apiViaBase: apiViaBase() });
 });

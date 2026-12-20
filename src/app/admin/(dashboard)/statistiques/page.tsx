@@ -49,7 +49,6 @@ export default async function AdminStatistiquesPage({
   const { data: matchs } = await supabase
     .from("matchs")
     .select("id, categorie")
-    .eq("ffr_feuille_lue", true)
     .gte("date_match", debutSaison().toISOString());
   const categorieDuMatch = new Map<string, string>(
     (matchs ?? []).map((m: { id: string; categorie: string }) => [m.id, m.categorie]),
@@ -63,10 +62,35 @@ export default async function AdminStatistiquesPage({
         .in("match_id", ids)
         .range(0, 9999)
     : { data: [] };
+  // Joueurs vus dans les actions des matchs (la FFR bloque la lecture des
+  // compositions depuis décembre 2026) : comptés eux aussi.
+  const { data: evenements } = ids.length
+    ? await supabase
+        .from("match_evenements")
+        .select("match_id, ffr_personne_id, ffr_personne_sortant_id")
+        .in("match_id", ids)
+        .range(0, 9999)
+    : { data: [] };
+  const vus = new Set<string>();
+  const presences: { match_id: string; ffr_personne_id: number }[] = [
+    ...((feuilles ?? []) as { match_id: string; ffr_personne_id: number }[]),
+  ];
+  for (const e of (evenements ?? []) as {
+    match_id: string;
+    ffr_personne_id: number | null;
+    ffr_personne_sortant_id: number | null;
+  }[]) {
+    for (const id of [e.ffr_personne_id, e.ffr_personne_sortant_id]) {
+      if (id != null) presences.push({ match_id: e.match_id, ffr_personne_id: id });
+    }
+  }
   const parCategorie = new Map<string, Map<number, number>>();
-  for (const f of (feuilles ?? []) as { match_id: string; ffr_personne_id: number }[]) {
+  for (const f of presences) {
     const cat = categorieDuMatch.get(f.match_id);
     if (!cat) continue;
+    const cle = `${f.match_id}|${f.ffr_personne_id}`;
+    if (vus.has(cle)) continue;
+    vus.add(cle);
     if (!parCategorie.has(cat)) parCategorie.set(cat, new Map());
     const m = parCategorie.get(cat)!;
     const id = Number(f.ffr_personne_id);

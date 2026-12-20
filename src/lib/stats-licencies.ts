@@ -35,6 +35,7 @@ type LigneEvenement = {
   match_id: string;
   type: string;
   ffr_personne_id: number | null;
+  ffr_personne_sortant_id: number | null;
 };
 
 type Licencie = {
@@ -75,14 +76,20 @@ async function toutLire<T>(
 }
 
 export async function getStatsLicencies(): Promise<StatLicencie[]> {
+  // Tous les matchs de la saison : depuis décembre 2026, la FFR bloque la
+  // lecture des compositions par la synchro, mais les actions du match
+  // (essais, cartons, remplacements) restent lues sur la feuille de match.
   const { data: matchsData, error } = await supabase
     .from("matchs")
-    .select("id, categorie")
-    .eq("ffr_feuille_lue", true)
+    .select("id, categorie, ffr_feuille_lue")
     .gte("date_match", debutSaison().toISOString());
   if (error) throw error;
+  type MatchSaison = { id: string; categorie: string; ffr_feuille_lue: boolean };
   const categorieDuMatch = new Map<string, string>(
-    (matchsData ?? []).map((m: { id: string; categorie: string }) => [m.id, m.categorie]),
+    (matchsData ?? []).map((m: MatchSaison) => [m.id, m.categorie]),
+  );
+  const compositionLue = new Set(
+    (matchsData ?? []).filter((m: MatchSaison) => m.ffr_feuille_lue).map((m: MatchSaison) => m.id),
   );
   const ids = [...categorieDuMatch.keys()];
   if (ids.length === 0) return [];
@@ -100,7 +107,7 @@ export async function getStatsLicencies(): Promise<StatLicencie[]> {
     toutLire<LigneEvenement>((a, b) =>
       supabase
         .from("match_evenements")
-        .select("match_id, type, ffr_personne_id")
+        .select("match_id, type, ffr_personne_id, ffr_personne_sortant_id")
         .in("match_id", ids)
         .not("ffr_personne_id", "is", null)
         .order("id")
@@ -161,6 +168,23 @@ export async function getStatsLicencies(): Promise<StatLicencie[]> {
     if (f.titulaire) s.titularisations++;
     if (f.a_joue) s.matchs_joues++;
     if (f.capitaine) s.capitanats++;
+  }
+
+  // Match sans composition : on compte au moins les joueurs vus dans les
+  // actions (marqueur, carton, remplaçant entré ou sorti), qui ont joué.
+  const vusSansCompo = new Set<string>();
+  for (const e of evenements) {
+    if (compositionLue.has(e.match_id)) continue;
+    const categorie = categorieDuMatch.get(e.match_id);
+    if (!categorie) continue;
+    for (const id of [e.ffr_personne_id, e.ffr_personne_sortant_id]) {
+      if (id == null || vusSansCompo.has(`${e.match_id}|${id}`)) continue;
+      vusSansCompo.add(`${e.match_id}|${id}`);
+      const s = ligne(Number(id), categorie);
+      if (!s) continue;
+      s.feuilles++;
+      s.matchs_joues++;
+    }
   }
 
   for (const e of evenements) {

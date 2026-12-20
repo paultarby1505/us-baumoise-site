@@ -13,7 +13,8 @@ import {
   lireFeuilleDeMatch,
   lireSaisonEnCours,
   apiDisponible,
-  ErreurApi,
+  estLimiteAtteinte,
+  estRefusFfr,
   type LigneClassementFfr,
   lirePage,
   normaliser,
@@ -442,7 +443,10 @@ export async function synchroniserCategorie(
           }
           compositionLue = true;
         } catch (e) {
-          if (!(e instanceof ErreurApi && [403, 429].includes(e.status))) throw e;
+          if (!estLimiteAtteinte(e)) throw e;
+          // Un refus de la FFR doit se voir dans l'admin : sinon la synchro
+          // semble « OK » alors qu'aucune composition n'est plus lue.
+          if (estRefusFfr(e)) bilan.erreurs.push(`Compositions : ${e.message}`);
         }
       }
 
@@ -573,7 +577,10 @@ export async function verifierClubsLicencies(
       verifies++;
     } catch (e) {
       // Mon Club House demande de ralentir : la suite au prochain passage.
-      if (e instanceof ErreurApi && [403, 429].includes(e.status)) break;
+      if (estLimiteAtteinte(e)) {
+        if (estRefusFfr(e)) erreurs.push(e.message);
+        break;
+      }
       erreurs.push(`Fiche ${l.ffr_personne_id} : ${e instanceof Error ? e.message : String(e)}`);
       if (erreurs.length >= 5) break;
     }

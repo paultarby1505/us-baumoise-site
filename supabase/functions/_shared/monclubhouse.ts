@@ -380,31 +380,13 @@ const PAUSE_API_MS = 2000;
 let appelsRestants = 0;
 let dernierAppel = 0;
 
-// L'API de la FFR refuse parfois les appels venant des serveurs des
-// fonctions Supabase (« 403 » dès le premier appel, synchro après synchro),
-// alors qu'elle répond à ceux de la base de données. Après un tel refus, les
-// appels suivants passent par la base (extension pg_net).
-// deno-lint-ignore no-explicit-any
-let relais: any = null;
-let viaBase = false;
-const ATTENTE_RELAIS_MS = 15_000;
-
-// deno-lint-ignore no-explicit-any
-export function reinitialiserApi(appels: number, supabase: any = null) {
+export function reinitialiserApi(appels: number) {
   appelsRestants = appels;
-  relais = supabase;
-  viaBase = false;
 }
 
 export function apiDisponible(): boolean {
   return appelsRestants > 0;
 }
-
-export function apiViaBase(): boolean {
-  return viaBase;
-}
-
-type ReponseApi = { status: number; texte: string };
 
 // Mêmes en-têtes que le site de la FFR quand il lit cette API.
 const ENTETES_API = {
@@ -414,45 +396,19 @@ const ENTETES_API = {
   Referer: `${MONCLUBHOUSE}/`,
 };
 
-async function appelDirect(chemin: string): Promise<ReponseApi> {
-  const res = await fetch(API_MONCLUBHOUSE + chemin, { headers: ENTETES_API });
-  return { status: res.status, texte: await res.text() };
-}
-
-async function appelViaBase(chemin: string): Promise<ReponseApi> {
-  const { data: id, error } = await relais.rpc("ffr_api_demander", { chemin });
-  if (error) throw new Error(`Relais FFR : ${error.message}`);
-  const limite = Date.now() + ATTENTE_RELAIS_MS;
-  while (Date.now() < limite) {
-    await new Promise((r) => setTimeout(r, 500));
-    const { data, error: e } = await relais.rpc("ffr_api_reponse", { demande: id });
-    if (e) throw new Error(`Relais FFR : ${e.message}`);
-    const rep = (Array.isArray(data) ? data[0] : data) as
-      | { status_code: number | null; content: string | null; error_msg: string | null }
-      | null
-      | undefined;
-    if (!rep) continue;
-    if (rep.status_code == null) throw new Error(`Relais FFR : ${rep.error_msg ?? "pas de réponse"}`);
-    return { status: rep.status_code, texte: rep.content ?? "" };
-  }
-  throw new Error(`Relais FFR : pas de réponse pour ${chemin}`);
-}
-
+// Depuis début décembre, la protection anti-robots de la FFR (Bunny Shield)
+// répond « 403 » aux appels automatiques venant des serveurs : l'erreur est
+// remontée dans le statut de la synchro (admin) au lieu d'être ignorée.
 async function lireApi<T>(chemin: string): Promise<T> {
   if (appelsRestants <= 0) throw new ErreurApi(429, chemin, true);
   appelsRestants--;
   const attente = dernierAppel + PAUSE_API_MS - Date.now();
   if (attente > 0) await new Promise((r) => setTimeout(r, attente));
   dernierAppel = Date.now();
-  let res = viaBase ? await appelViaBase(chemin) : await appelDirect(chemin);
-  if (!viaBase && relais && (res.status === 403 || res.status === 429)) {
-    console.warn(`API FFR : ${res.status} en direct pour ${chemin}, passage par la base`);
-    viaBase = true;
-    res = await appelViaBase(chemin);
-  }
+  const res = await fetch(API_MONCLUBHOUSE + chemin, { headers: ENTETES_API });
   if (res.status === 403 || res.status === 429) appelsRestants = 0;
-  if (res.status < 200 || res.status >= 300) throw new ErreurApi(res.status, chemin);
-  return JSON.parse(res.texte) as T;
+  if (!res.ok) throw new ErreurApi(res.status, chemin);
+  return (await res.json()) as T;
 }
 
 export type JoueurFeuilleFfr = {

@@ -3,9 +3,8 @@
 import Image from "next/image";
 import { useMemo, useState, useTransition } from "react";
 import { updateMatchComposition } from "@/app/admin/actions";
-import { COMPOSITION_ROWS, REMPLACANTS_ROWS, slotLabel } from "@/lib/rugby";
+import { COMPOSITION_ROWS, REMPLACANTS_ROWS, photoJoueur, slotLabel } from "@/lib/rugby";
 import type { Joueur } from "@/lib/types";
-import PlayerSilhouette from "@/components/PlayerSilhouette";
 
 function PlayerAvatar({ joueur, size = 44 }: { joueur: Joueur; size?: number }) {
   return (
@@ -13,11 +12,13 @@ function PlayerAvatar({ joueur, size = 44 }: { joueur: Joueur; size?: number }) 
       className="relative shrink-0 overflow-hidden rounded-full border border-black/10 bg-club-black-soft"
       style={{ width: size, height: size }}
     >
-      {joueur.photo_url ? (
-        <Image src={joueur.photo_url} alt="" fill className="object-cover" sizes={`${size}px`} />
-      ) : (
-        <PlayerSilhouette feminin={joueur.feminin} className="h-full w-full p-2 text-white/25" />
-      )}
+      <Image
+        src={photoJoueur(joueur)}
+        alt=""
+        fill
+        className={joueur.photo_url ? "object-cover" : "object-cover object-top"}
+        sizes={`${size}px`}
+      />
     </div>
   );
 }

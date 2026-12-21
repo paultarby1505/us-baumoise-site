@@ -5,8 +5,7 @@ import { deleteJoueur } from "@/app/admin/actions";
 import ConfirmSubmitButton from "@/components/ConfirmSubmitButton";
 import { categoryRank, posteRank } from "@/lib/rugby";
 import type { Joueur } from "@/lib/types";
-import PlayerSilhouette from "@/components/PlayerSilhouette";
-import { posteAffiche } from "@/lib/rugby";
+import { photoJoueur, posteAffiche } from "@/lib/rugby";
 
 export default async function AdminEffectifPage() {
   const supabase = await createServerSupabaseClient();
@@ -47,17 +46,13 @@ export default async function AdminEffectifPage() {
           <div key={joueur.id} className="flex items-center justify-between gap-4 p-4">
             <div className="flex items-center gap-3">
               <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-club-black-soft">
-                {joueur.photo_url ? (
-                  <Image
-                    src={joueur.photo_url}
-                    alt=""
-                    fill
-                    className="object-cover"
-                    sizes="40px"
-                  />
-                ) : (
-                  <PlayerSilhouette feminin={joueur.feminin} className="h-full w-full p-2 text-white/25" />
-                )}
+                <Image
+                  src={photoJoueur(joueur)}
+                  alt=""
+                  fill
+                  className={joueur.photo_url ? "object-cover" : "object-cover object-top"}
+                  sizes="40px"
+                />
               </div>
               <div>
                 <p className="font-semibold">

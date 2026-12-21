@@ -30,6 +30,18 @@ const POSTES_FEMININ: Record<string, string> = {
   Ailier: "Ailière",
 };
 
+// Sans photo, on affiche la silhouette déjà utilisée sur le site : fille
+// pour une joueuse, homme chez les Seniors, garçon dans les catégories jeunes.
+export function photoJoueur(joueur: {
+  photo_url: string | null;
+  feminin: boolean;
+  categorie: string;
+}): string {
+  if (joueur.photo_url) return joueur.photo_url;
+  if (joueur.feminin) return "/silhouettes/fille.jpg";
+  return joueur.categorie === "Seniors" ? "/silhouettes/homme.jpg" : "/silhouettes/garcon.jpg";
+}
+
 export function posteAffiche(poste: string, feminin: boolean): string {
   return feminin ? (POSTES_FEMININ[poste] ?? poste) : poste;
 }

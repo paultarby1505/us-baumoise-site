@@ -22,9 +22,10 @@ export default async function StatistiquesPage() {
         Mises à jour automatiquement après chaque match.
       </p>
       <p className="mt-1 text-xs text-foreground/50">
-        Depuis décembre, la FFR ne permet plus de lire les compositions complètes : pour les matchs
-        récents, seuls les joueurs ayant marqué, pris un carton ou été remplacés sont comptés dans
-        les matchs joués. Essais, points et cartons restent complets.
+        Depuis décembre, la FFR ne permet plus de lire les compositions : pour les matchs récents,
+        titulaires et remplaçants viennent de la composition publiée sur le site, et à défaut seuls
+        les joueurs ayant marqué, pris un carton ou été remplacés sont comptés. Essais, points et
+        cartons restent complets.
       </p>
 
       <div className="mt-6">

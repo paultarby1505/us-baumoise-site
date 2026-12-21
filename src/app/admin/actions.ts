@@ -895,6 +895,8 @@ export async function deleteContact(id: string) {
 // --- Notifications push ---
 
 export async function sendManualNotification(formData: FormData) {
+  const profile = await getCurrentProfile();
+  if (!profile) redirect("/admin/login");
   const titre = str(formData, "titre");
   const message = str(formData, "message");
   if (!titre || !message) {

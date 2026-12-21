@@ -62,6 +62,10 @@ export default async function NewJoueurPage({
             </select>
           </label>
         </div>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="feminin" className="h-4 w-4" />
+          Joueuse (affichée au féminin, silhouette fille si pas de photo)
+        </label>
         <label className="block text-sm font-medium">
           Poste (optionnel)
           <input
@@ -80,7 +84,7 @@ export default async function NewJoueurPage({
         <ImagePickerField
           name="photo"
           label="Photo (optionnelle)"
-          helpText="Si aucune photo n'est fournie, une silhouette par défaut sera affichée. La photo est recadrée automatiquement au même format que les autres."
+          helpText="Si aucune photo n'est fournie, une silhouette par défaut sera affichée (garçon, fille ou homme chez les Seniors). La photo est recadrée automatiquement au même format que les autres."
           aspect={3 / 4}
           autoCrop
         />

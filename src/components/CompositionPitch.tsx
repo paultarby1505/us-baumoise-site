@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { COMPOSITION_ROWS, REMPLACANTS_ROWS, slotLabel } from "@/lib/rugby";
+import { COMPOSITION_ROWS, REMPLACANTS_ROWS, photoJoueur, slotLabel } from "@/lib/rugby";
 import type { CompositionSlot } from "@/lib/queries";
 import type { Joueur } from "@/lib/types";
 
@@ -7,12 +7,12 @@ function SlotCard({ slot, joueur }: { slot: number; joueur: Joueur | undefined }
   return (
     <div className="flex w-20 flex-col items-center text-center sm:w-24">
       <div className="relative h-14 w-14 overflow-hidden rounded-full border-2 border-club-gold bg-club-black-soft sm:h-16 sm:w-16">
-        {joueur?.photo_url ? (
+        {joueur ? (
           <Image
-            src={joueur.photo_url}
+            src={photoJoueur(joueur)}
             alt={`${joueur.prenom} ${joueur.nom}`}
             fill
-            className="object-cover"
+            className={joueur.photo_url ? "object-cover" : "object-cover object-top"}
             sizes="64px"
           />
         ) : (

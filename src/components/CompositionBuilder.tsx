@@ -3,17 +3,8 @@
 import Image from "next/image";
 import { useMemo, useState, useTransition } from "react";
 import { updateMatchComposition } from "@/app/admin/actions";
-import { COMPOSITION_ROWS, REMPLACANTS_ROWS, slotLabel } from "@/lib/rugby";
+import { COMPOSITION_ROWS, REMPLACANTS_ROWS, photoJoueur, slotLabel } from "@/lib/rugby";
 import type { Joueur } from "@/lib/types";
-
-function SilhouetteIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-full w-full p-2 text-white/25" aria-hidden="true">
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8v1H4v-1z" />
-    </svg>
-  );
-}
 
 function PlayerAvatar({ joueur, size = 44 }: { joueur: Joueur; size?: number }) {
   return (
@@ -21,11 +12,13 @@ function PlayerAvatar({ joueur, size = 44 }: { joueur: Joueur; size?: number }) 
       className="relative shrink-0 overflow-hidden rounded-full border border-black/10 bg-club-black-soft"
       style={{ width: size, height: size }}
     >
-      {joueur.photo_url ? (
-        <Image src={joueur.photo_url} alt="" fill className="object-cover" sizes={`${size}px`} />
-      ) : (
-        <SilhouetteIcon />
-      )}
+      <Image
+        src={photoJoueur(joueur)}
+        alt=""
+        fill
+        className={joueur.photo_url ? "object-cover" : "object-cover object-top"}
+        sizes={`${size}px`}
+      />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import Image from "next/image";
 import type { Joueur } from "@/lib/types";
+import PlayerSilhouette from "@/components/PlayerSilhouette";
+import { posteAffiche } from "@/lib/rugby";
 
 export default function PlayerCard({ joueur }: { joueur: Joueur }) {
   return (
@@ -15,15 +17,7 @@ export default function PlayerCard({ joueur }: { joueur: Joueur }) {
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <svg
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              className="h-16 w-16 text-white/25"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8v1H4v-1z" />
-            </svg>
+            <PlayerSilhouette feminin={joueur.feminin} className="h-16 w-16 text-white/25" />
           </div>
         )}
         {joueur.numero !== null && (
@@ -36,7 +30,9 @@ export default function PlayerCard({ joueur }: { joueur: Joueur }) {
         <p className="font-semibold">
           {joueur.prenom} {joueur.nom}
         </p>
-        {joueur.poste && <p className="text-sm text-foreground/60">{joueur.poste}</p>}
+        {joueur.poste && (
+          <p className="text-sm text-foreground/60">{posteAffiche(joueur.poste, joueur.feminin)}</p>
+        )}
       </div>
     </div>
   );

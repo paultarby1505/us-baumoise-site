@@ -17,6 +17,7 @@ export type Joueur = {
   poste: string | null;
   categorie: string;
   photo_url: string | null;
+  feminin: boolean;
   created_at: string;
 };
 

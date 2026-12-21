@@ -26,7 +26,9 @@ export default async function EditJoueurPage({
 
   return (
     <div>
-      <h1 className="text-2xl font-extrabold">Modifier le joueur</h1>
+      <h1 className="text-2xl font-extrabold">
+        {joueur.feminin ? "Modifier la joueuse" : "Modifier le joueur"}
+      </h1>
       {error && (
         <p className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
       )}
@@ -93,6 +95,10 @@ export default async function EditJoueurPage({
             </select>
           </label>
         </div>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="feminin" defaultChecked={joueur.feminin} className="h-4 w-4" />
+          Joueuse (affichée au féminin, silhouette de fille sans photo)
+        </label>
         <label className="block text-sm font-medium">
           Poste (optionnel)
           <input
@@ -128,7 +134,7 @@ export default async function EditJoueurPage({
           confirmMessage={`Supprimer ${joueur.prenom} ${joueur.nom} ?`}
           className="text-sm text-red-600 hover:underline"
         >
-          Supprimer ce joueur
+          {joueur.feminin ? "Supprimer cette joueuse" : "Supprimer ce joueur"}
         </ConfirmSubmitButton>
       </form>
     </div>

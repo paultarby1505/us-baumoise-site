@@ -23,6 +23,17 @@ export const POSTES = [
   "Arrière",
 ] as const;
 
+// Postes au féminin pour les joueuses (les autres restent identiques).
+const POSTES_FEMININ: Record<string, string> = {
+  Pilier: "Pilière",
+  Talonneur: "Talonneuse",
+  Ailier: "Ailière",
+};
+
+export function posteAffiche(poste: string, feminin: boolean): string {
+  return feminin ? (POSTES_FEMININ[poste] ?? poste) : poste;
+}
+
 export function categoryRank(categorie: string): number {
   const index = CATEGORIES.indexOf(categorie as (typeof CATEGORIES)[number]);
   return index === -1 ? CATEGORIES.length : index;

@@ -364,6 +364,7 @@ export async function createJoueur(formData: FormData) {
     numero: intOrNull(formData, "numero"),
     poste: strOrNull(formData, "poste"),
     categorie: str(formData, "categorie") || "Seniors",
+    feminin: formData.get("feminin") === "on",
     photo_url: photoUrl ?? null,
   });
   if (error) redirect(`/admin/effectif/new?error=${encodeURIComponent(error.message)}`);
@@ -390,6 +391,7 @@ export async function updateJoueur(id: string, formData: FormData) {
     numero: intOrNull(formData, "numero"),
     poste: strOrNull(formData, "poste"),
     categorie: str(formData, "categorie") || "Seniors",
+    feminin: formData.get("feminin") === "on",
   };
   if (photoUrl) updateData.photo_url = photoUrl;
 

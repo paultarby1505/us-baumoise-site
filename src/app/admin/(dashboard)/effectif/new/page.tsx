@@ -62,6 +62,10 @@ export default async function NewJoueurPage({
             </select>
           </label>
         </div>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="feminin" className="h-4 w-4" />
+          Joueuse (affichée au féminin, silhouette de fille sans photo)
+        </label>
         <label className="block text-sm font-medium">
           Poste (optionnel)
           <input

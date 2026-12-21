@@ -94,7 +94,7 @@ export async function getStatsLicencies(): Promise<StatLicencie[]> {
   const ids = [...categorieDuMatch.keys()];
   if (ids.length === 0) return [];
 
-  const [feuilles, evenements, licencies] = await Promise.all([
+  const [feuilles, evenements, licencies, compositionsSite] = await Promise.all([
     toutLire<LigneFeuille>((a, b) =>
       supabase
         .from("match_feuille")
@@ -120,6 +120,17 @@ export async function getStatsLicencies(): Promise<StatLicencie[]> {
           "ffr_personne_id, prenom, nom, club, notre_club, joueur:joueurs(id, prenom, nom, photo_url)",
         )
         .order("ffr_personne_id")
+        .range(a, b),
+    ),
+    // Compositions faites sur le site (admin > match > composition) :
+    // postes 1 à 15 = titulaires, au-delà = remplaçants.
+    toutLire<{ match_id: string; slot: number; joueur_id: string }>((a, b) =>
+      supabase
+        .from("match_compositions")
+        .select("match_id, slot, joueur_id")
+        .in("match_id", ids)
+        .order("match_id")
+        .order("slot")
         .range(a, b),
     ),
   ]);
@@ -170,21 +181,41 @@ export async function getStatsLicencies(): Promise<StatLicencie[]> {
     if (f.capitaine) s.capitanats++;
   }
 
-  // Match sans composition : on compte au moins les joueurs vus dans les
-  // actions (marqueur, carton, remplaçant entré ou sorti), qui ont joué.
-  const vusSansCompo = new Set<string>();
+  // Match sans composition FFR : on prend la composition faite sur le site
+  // si elle existe, et au moins les joueurs vus dans les actions (marqueur,
+  // carton, remplaçant entré ou sorti), qui ont joué.
+  const personneDuJoueur = new Map<string, number>();
+  for (const l of licencies) {
+    if (l.joueur) personneDuJoueur.set(l.joueur.id, Number(l.ffr_personne_id));
+  }
+  const presences = new Map<string, { titulaire: boolean; a_joue: boolean }>();
+  const presence = (matchId: string, personne: number) => {
+    const k = `${matchId}|${personne}`;
+    let p = presences.get(k);
+    if (!p) presences.set(k, (p = { titulaire: false, a_joue: false }));
+    return p;
+  };
+  for (const c of compositionsSite) {
+    if (compositionLue.has(c.match_id)) continue;
+    const personne = personneDuJoueur.get(c.joueur_id);
+    if (personne == null) continue;
+    const p = presence(c.match_id, personne);
+    if (c.slot <= 15) p.titulaire = p.a_joue = true;
+  }
   for (const e of evenements) {
     if (compositionLue.has(e.match_id)) continue;
-    const categorie = categorieDuMatch.get(e.match_id);
-    if (!categorie) continue;
     for (const id of [e.ffr_personne_id, e.ffr_personne_sortant_id]) {
-      if (id == null || vusSansCompo.has(`${e.match_id}|${id}`)) continue;
-      vusSansCompo.add(`${e.match_id}|${id}`);
-      const s = ligne(Number(id), categorie);
-      if (!s) continue;
-      s.feuilles++;
-      s.matchs_joues++;
+      if (id != null) presence(e.match_id, Number(id)).a_joue = true;
     }
+  }
+  for (const [k, p] of presences) {
+    const [matchId, personne] = k.split("|");
+    const categorie = categorieDuMatch.get(matchId);
+    const s = categorie ? ligne(Number(personne), categorie) : null;
+    if (!s) continue;
+    s.feuilles++;
+    if (p.titulaire) s.titularisations++;
+    if (p.a_joue) s.matchs_joues++;
   }
 
   for (const e of evenements) {

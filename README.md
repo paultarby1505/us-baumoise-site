@@ -40,3 +40,27 @@ sur https://platform.claude.com) dans les réglages Vercel. Sans elle, la feuill
 match se remplit à la main et le classement se met quand même à jour.
 
 On peut aussi modifier les tables directement depuis le Table Editor de Supabase (https://supabase.com/dashboard).
+
+## Publications Instagram → actualités
+
+Chaque publication du compte Instagram du club (depuis le 1er décembre 2026)
+devient automatiquement une actualité : titre = première ligne de la légende,
+photo copiée dans le stockage du site, autres photos d'un carrousel dans la
+galerie de l'actu, lien vers la publication en bas du texte. La fonction
+Supabase `instagram-sync` tourne toutes les 2 heures (migration
+`20261216150000_synchro_instagram.sql`) et n'importe jamais deux fois la même
+publication. Une actu importée se modifie ou se supprime dans l'admin comme
+les autres (supprimée, elle ne revient que si sa publication est encore dans
+le flux).
+
+Instagram ne laisse pas lire les publications d'un compte sans créer une
+application Meta (compte professionnel, jeton à renouveler tous les 60 jours).
+On passe donc par [Behold](https://behold.so), qui s'en charge :
+
+1. Créer un compte gratuit sur behold.so et y connecter le compte Instagram du club.
+2. Créer un flux de type **JSON** et copier son adresse (`https://feeds.behold.so/...`).
+3. La coller dans le secret `INSTAGRAM_FEED_URL` (Supabase → Edge Functions → Secrets).
+
+L'offre gratuite de Behold met le flux à jour une fois par jour et ne contient
+que les 6 dernières publications : au-delà de 6 posts par jour, les plus
+anciens seraient manqués (l'offre à 10 $/mois lève ces limites).
